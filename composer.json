@@ -54,5 +54,10 @@
         "sort-packages": true
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "scripts": {
+        "post-install-cmd": [
+            "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true"
+        ]
+    }
 }
