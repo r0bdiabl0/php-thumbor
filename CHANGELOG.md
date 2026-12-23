@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.2.1
+
+### Changed
+
+- Composer downloads no longer include tests, CI and development config files.
+
 ## v1.2.0
 
 ### Added
