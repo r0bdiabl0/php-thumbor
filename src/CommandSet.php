@@ -207,13 +207,14 @@ final class CommandSet
      * many CDNs — without touching call sites, while still allowing any URL to
      * override it by calling format()/webp()/avif() or addFilter('format', ...).
      *
-     * Pass null to disable.
+     * Pass null or a blank string to disable.
      *
      * @param string|null $format One of: 'webp', 'jpeg', 'png', 'gif', 'avif', 'heic'
      */
     public function setDefaultFormat(?string $format): void
     {
-        $this->defaultFormat = $format;
+        $format = strtolower(trim($format ?? ''));
+        $this->defaultFormat = $format === '' ? null : $format;
     }
 
     /**
@@ -311,13 +312,27 @@ final class CommandSet
      * Add a watermark.
      *
      * @param string $imageUrl URL of the watermark image
-     * @param int $x X position (negative = from right)
-     * @param int $y Y position (negative = from bottom)
+     * @param int|string $x X position in pixels or percent, 'center', or 'repeat'
+     * @param int|string $y Y position in pixels or percent, 'center', or 'repeat'
      * @param int $alpha Transparency (0-100, 0 = fully visible)
      */
-    public function watermark(string $imageUrl, int $x = 0, int $y = 0, int $alpha = 0): void
-    {
-        $this->addFilter('watermark', $imageUrl, $x, $y, $alpha);
+    public function watermark(
+        string $imageUrl,
+        int|string $x = 0,
+        int|string $y = 0,
+        int $alpha = 0,
+        int|string|null $wRatio = null,
+        int|string|null $hRatio = null,
+    ): void {
+        $args = [$imageUrl, $x, $y, $alpha];
+        if ($wRatio !== null || $hRatio !== null) {
+            $args[] = $wRatio ?? 'none';
+        }
+        if ($hRatio !== null) {
+            $args[] = $hRatio;
+        }
+
+        $this->addFilter('watermark', ...$args);
     }
 
     /**
@@ -453,41 +468,22 @@ final class CommandSet
             $commands[] = $this->crop;
         }
 
-        if ($this->resize !== null) {
-            $resizeCmd = $this->resize;
-
-            // Handle flipping via negative dimensions
-            if ($this->flipHorizontal || $this->flipVertical) {
-                // For fit-in variants, we need to modify the dimensions part
-                if (preg_match('/^((?:adaptive-)?(?:full-)?fit-in\/)(-?\d+)x(-?\d+)$/', $resizeCmd, $matches)) {
-                    $prefix = $matches[1];
-                    $width = (int) $matches[2];
-                    $height = (int) $matches[3];
-
-                    if ($this->flipHorizontal) {
-                        $width = -abs($width);
-                    }
-                    if ($this->flipVertical) {
-                        $height = -abs($height);
-                    }
-
-                    $resizeCmd = "{$prefix}{$width}x{$height}";
-                } elseif (preg_match('/^(-?\d+|orig)x(-?\d+|orig)$/', $resizeCmd, $matches)) {
-                    $width = $matches[1];
-                    $height = $matches[2];
-
-                    if ($this->flipHorizontal && $width !== 'orig') {
-                        $width = -abs((int) $width);
-                    }
-                    if ($this->flipVertical && $height !== 'orig') {
-                        $height = -abs((int) $height);
-                    }
-
-                    $resizeCmd = "{$width}x{$height}";
+        $resize = $this->resize;
+        if ($this->flipHorizontal || $this->flipVertical) {
+            $resize ??= '0x0';
+            if (preg_match('~^((?:(?:adaptive-|full-)?fit-in/)?)(-?(?:\d+|orig))x(-?(?:\d+|orig))$~D', $resize, $matches) === 1) {
+                [, $prefix, $width, $height] = $matches;
+                if ($this->flipHorizontal) {
+                    $width = $width === 'orig' || $width === '-orig' ? '-orig' : '-' . ltrim((string) (int) $width, '-');
                 }
+                if ($this->flipVertical) {
+                    $height = $height === 'orig' || $height === '-orig' ? '-orig' : '-' . ltrim((string) (int) $height, '-');
+                }
+                $resize = "{$prefix}{$width}x{$height}";
             }
-
-            $commands[] = $resizeCmd;
+        }
+        if ($resize !== null) {
+            $commands[] = $resize;
         }
 
         if ($this->halign !== null) {

@@ -45,12 +45,19 @@ return [
     | cacheable on CDNs: content-negotiated responses carry a `Vary: Accept`
     | header that many CDNs (e.g. Cloudflare, CloudFront) refuse to cache.
     |
-    | Leave null to preserve the default behaviour (no format pinning).
+    | Values are trimmed and lowercased, and a blank value disables the default.
+    | Call withoutDefaultFormat() to skip it for one builder.
     |
     | Supported: 'webp', 'jpeg', 'png', 'gif', 'avif', 'heic'.
     |
     */
 
     'default_format' => env('THUMBOR_DEFAULT_FORMAT'),
+
+    // Percent-encode source path segments. Disabled by default.
+    'encode_source' => false,
+
+    // Allow unsigned URLs when no signing key is configured. Set to false to require a signing key.
+    'allow_unsafe' => true,
 
 ];

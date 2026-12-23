@@ -17,9 +17,9 @@ A modern PHP library for generating [Thumbor](https://github.com/thumbor/thumbor
 
 ## Requirements
 
-- PHP 8.2 or higher
+- PHP `^8.2` (standalone use)
 - Thumbor 6.0+ (7.0+ recommended for AVIF/WebP/HEIC support)
-- Laravel 10, 11, 12, or 13 (optional, for Laravel integration)
+- Laravel 12 and 13 (optional). The CI matrix covers Laravel 12 on PHP 8.2–8.5 and Laravel 13 on PHP 8.3–8.5.
 
 ## Installation
 
@@ -49,7 +49,7 @@ echo $url;
 
 ### Laravel Usage
 
-The package auto-registers with Laravel 10+. Just publish the config:
+Laravel auto-discovers the package. Publish the config with this command.
 
 ```bash
 php artisan vendor:publish --tag=thumbor-config
@@ -184,6 +184,14 @@ $thumbor->url($image)->fill('auto');          // Fill color (hex/auto/blur/trans
 $thumbor->url($image)->roundCorners(10);      // Border radius
 ```
 
+### Watermark placement and size
+
+Watermark positions accept pixel coordinates, percentages such as `'-2p'`, and the keywords `'center'` and `'repeat'`. Pass optional width and height ratios as percent values. Omit either ratio to leave that dimension unrestricted. [Thumbor watermark documentation](https://thumbor.readthedocs.io/en/latest/watermark.html)
+
+```php
+$thumbor->url($image)->watermark($watermarkUrl, '-2p', 'center', 50, 30, 20);
+```
+
 ### Thumbor Version Compatibility
 
 Most features work with Thumbor 6.0+. The following require **Thumbor 7.0+**:
@@ -211,7 +219,7 @@ $thumbor->url($image)->metadataOnly(true);
 
 ### Chaining
 
-All methods are chainable:
+Transformation and option methods are chainable and change the current builder. Clone a base builder before applying different transformations to it.
 
 ```php
 $url = $thumbor->url('https://example.com/photo.jpg')
@@ -222,6 +230,20 @@ $url = $thumbor->url('https://example.com/photo.jpg')
     ->addFilter('format', 'webp');
 ```
 
+```php
+$base = $thumbor->url($image)->quality(85);
+$square = (clone $base)->resize(320, 320);
+$wide = (clone $base)->resize(640, 320);
+```
+
+### Getting just the path
+
+Call `path()` to get the signed or unsafe Thumbor path, starting with a slash and omitting the server URL.
+
+```php
+$path = $thumbor->url($image)->resize(320, 0)->path();
+```
+
 ## Configuration
 
 ### Laravel Config (`config/thumbor.php`)
@@ -229,7 +251,10 @@ $url = $thumbor->url('https://example.com/photo.jpg')
 ```php
 return [
     'server' => env('THUMBOR_SERVER', 'http://localhost:8888'),
-    'key' => env('THUMBOR_KEY'),  // null for unsafe URLs
+    'key' => env('THUMBOR_KEY'),
+    'default_format' => env('THUMBOR_DEFAULT_FORMAT'),
+    'encode_source' => false,
+    'allow_unsafe' => true,
 ];
 ```
 
@@ -240,15 +265,37 @@ THUMBOR_SERVER=https://thumbor.example.com
 THUMBOR_KEY=your-secret-key
 ```
 
+### Default output format
+
+Set `THUMBOR_DEFAULT_FORMAT=webp` to add a default `format(webp)` filter. The package trims the value and converts it to lowercase. A blank value adds no filter. An explicit format takes precedence, and metadata-only requests skip the default. For standalone use, pass `defaultFormat: 'webp'` to the `Thumbor` constructor.
+
+### Skipping the default format
+
+`withoutDefaultFormat()` skips the default for one builder. You can still add a format explicitly.
+
+```php
+$url = $thumbor->url($image)->withoutDefaultFormat();
+```
+
+### Source path encoding
+
+Set `encode_source` to `true` in `config/thumbor.php`, or pass `encodeSource: true` to the standalone constructor, to percent-encode source path segments. Encoding preserves slashes and existing `%XX` escapes. For absolute HTTP and HTTPS URLs, it also preserves the scheme, host, query, and fragment.
+
+The signature covers the encoded source path.
+
+Encoding is off by default. Call `encodeSource()` or `encodeSource(false)` to override the setting on a builder.
+
 ## Unsafe URLs
 
-For development or when security isn't required, you can generate unsigned URLs by omitting the secret key:
+`allow_unsafe` defaults to `true`, so omitting the signing key generates an unsigned URL.
 
 ```php
 $thumbor = new Thumbor('https://thumbor.example.com');  // No secret
 $url = $thumbor->url($image)->fitIn(640, 480);
 // Output includes "unsafe" instead of signature
 ```
+
+Set `allow_unsafe` to `false` in `config/thumbor.php`, or pass `allowUnsafe: false` to the standalone constructor, to require a signing key. Building a URL or path without a key then throws a `LogicException`.
 
 **Warning:** Never use unsafe URLs in production as they allow anyone to generate arbitrary image transformations.
 
@@ -287,18 +334,23 @@ The API methods remain the same.
 
 ## Testing
 
+This checkout resolves dependencies for PHP 8.2 by default. To test Laravel 13 locally, use PHP 8.3 or later, run `composer config --unset platform.php`, then run `composer update`.
+
 ```bash
+# Install development dependencies
+composer update
+
 # Run all tests
 composer test
 
-# Run unit tests only (no Laravel dependency)
+# Run standalone unit tests
 vendor/bin/phpunit --testsuite Unit
 
 # Run Laravel integration tests
 vendor/bin/phpunit --testsuite Laravel
 
 # Static analysis
-vendor/bin/phpstan analyse
+composer analyse
 ```
 
 ## Contributing

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace R0bdiabl0\Thumbor;
 
 use BadMethodCallException;
+use LogicException;
 use Stringable;
 
 /**
@@ -48,7 +49,7 @@ use Stringable;
  * @method $this rotate(int $angle) Rotate image (0, 90, 180, 270)
  * @method $this sharpen(float $amount, float $radius, bool $luminanceOnly = false) Sharpen image
  * @method $this noise(int $amount) Add noise (0-100)
- * @method $this watermark(string $imageUrl, int $x = 0, int $y = 0, int $alpha = 0) Add watermark
+ * @method $this watermark(string $imageUrl, int|string $x = 0, int|string $y = 0, int $alpha = 0, int|string|null $wRatio = null, int|string|null $hRatio = null) Add watermark
  * @method $this fill(string $color) Fill empty space (hex/auto/blur/transparent)
  * @method $this roundCorners(int $radius, ?int $red = null, ?int $green = null, ?int $blue = null) Round corners
  * @method $this stripExif() Remove EXIF metadata
@@ -58,7 +59,7 @@ use Stringable;
  * @method $this rgb(int $red, int $green, int $blue) Adjust RGB channels (-100 to 100 each)
  * @method $this maxBytes(int $bytes) Limit maximum file size [Thumbor 7+]
  * @method $this equalize() Apply histogram equalization [Thumbor 7+]
- * @method $this convolution(array $matrix, int $columns, bool $normalize = false) Apply convolution matrix
+ * @method $this convolution(array<int, int|float> $matrix, int $columns, bool $normalize = false) Apply convolution matrix
  *
  * @see https://thumbor.readthedocs.io/en/latest/usage.html
  * @see https://thumbor.readthedocs.io/en/latest/filters.html
@@ -72,6 +73,8 @@ final class UrlBuilder implements Stringable
         private readonly ?string $secret,
         private readonly string $original,
         ?string $defaultFormat = null,
+        private bool $encodeSource = false,
+        private readonly bool $allowUnsafe = true,
     ) {
         $this->commands = new CommandSet();
         $this->commands->setDefaultFormat($defaultFormat);
@@ -88,7 +91,7 @@ final class UrlBuilder implements Stringable
     /**
      * Proxy method calls to the CommandSet for a fluent interface.
      *
-     * @param array<int, mixed> $args
+     * @param array<array-key, mixed> $args
      */
     public function __call(string $method, array $args): self
     {
@@ -103,17 +106,62 @@ final class UrlBuilder implements Stringable
         return $this;
     }
 
+    public function encodeSource(bool $on = true): self
+    {
+        $this->encodeSource = $on;
+
+        return $this;
+    }
+
+    public function withoutDefaultFormat(): self
+    {
+        $this->commands->setDefaultFormat(null);
+
+        return $this;
+    }
+
     /**
      * Build and return the ThumborUrl object.
      */
     public function build(): ThumborUrl
     {
+        if (!$this->allowUnsafe && ($this->secret === null || $this->secret === '')) {
+            throw new LogicException('A Thumbor signing key is required when `allow_unsafe` is `false`.');
+        }
+
         return new ThumborUrl(
             $this->server,
             $this->secret,
-            $this->original,
+            $this->encodeSource ? $this->encodedSource() : $this->original,
             $this->commands->toArray()
         );
+    }
+
+    public function path(): string
+    {
+        return $this->build()->path();
+    }
+
+    private function encodedSource(): string
+    {
+        $prefix = '';
+        $path = $this->original;
+        $suffix = '';
+        if (preg_match('~^(https?://[^/?#]+)([^?#]*)(.*)$~isD', $path, $matches) === 1) {
+            [, $prefix, $path, $suffix] = $matches;
+        }
+
+        $segments = array_map(
+            static function (string $segment): string {
+                $encoded = rawurlencode($segment);
+
+                // Keep any percent escapes that were already present in the source.
+                return preg_replace('/%25([0-9a-f]{2})/i', '%$1', $encoded) ?? $encoded;
+            },
+            explode('/', $path)
+        );
+
+        return $prefix . implode('/', $segments) . $suffix;
     }
 
     /**
