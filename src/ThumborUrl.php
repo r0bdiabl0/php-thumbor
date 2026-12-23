@@ -31,6 +31,11 @@ final class ThumborUrl implements Stringable
      */
     public function build(): string
     {
+        return rtrim($this->server, '/') . $this->path();
+    }
+
+    public function path(): string
+    {
         $imgPath = count($this->commands) > 0
             ? implode('/', $this->commands) . '/' . $this->original
             : $this->original;
@@ -39,9 +44,7 @@ final class ThumborUrl implements Stringable
             ? self::sign($imgPath, $this->secret)
             : 'unsafe';
 
-        $server = rtrim($this->server, '/');
-
-        return sprintf('%s/%s/%s', $server, $signature, $imgPath);
+        return sprintf('/%s/%s', $signature, $imgPath);
     }
 
     /**

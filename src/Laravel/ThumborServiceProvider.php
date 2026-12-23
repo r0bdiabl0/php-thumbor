@@ -13,7 +13,7 @@ use R0bdiabl0\Thumbor\Thumbor;
  * This provider registers the Thumbor factory in the service container
  * and handles configuration publishing.
  *
- * For Laravel 5.5+, this provider is auto-discovered.
+ * Laravel auto-discovers this provider.
  */
 class ThumborServiceProvider extends ServiceProvider
 {
@@ -37,7 +37,13 @@ class ThumborServiceProvider extends ServiceProvider
             /** @var string|null $defaultFormat */
             $defaultFormat = config('thumbor.default_format');
 
-            return new Thumbor($server, $key, $defaultFormat);
+            /** @var bool $encodeSource */
+            $encodeSource = config('thumbor.encode_source', false);
+
+            /** @var bool $allowUnsafe */
+            $allowUnsafe = config('thumbor.allow_unsafe', true);
+
+            return new Thumbor($server, $key, $defaultFormat, $encodeSource, $allowUnsafe);
         });
 
         $this->app->alias('thumbor', Thumbor::class);

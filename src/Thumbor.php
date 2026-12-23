@@ -39,6 +39,8 @@ final class Thumbor
         private readonly string $server,
         private readonly ?string $secret = null,
         private readonly ?string $defaultFormat = null,
+        private readonly bool $encodeSource = false,
+        private readonly bool $allowUnsafe = true,
     ) {}
 
     /**
@@ -47,9 +49,14 @@ final class Thumbor
      * This static method provides a consistent API with the original
      * 99designs/phumbor library for easier migration.
      */
-    public static function construct(string $server, ?string $secret = null, ?string $defaultFormat = null): self
-    {
-        return new self($server, $secret, $defaultFormat);
+    public static function construct(
+        string $server,
+        ?string $secret = null,
+        ?string $defaultFormat = null,
+        bool $encodeSource = false,
+        bool $allowUnsafe = true,
+    ): self {
+        return new self($server, $secret, $defaultFormat, $encodeSource, $allowUnsafe);
     }
 
     /**
@@ -57,7 +64,14 @@ final class Thumbor
      */
     public function url(string $imageUrl): UrlBuilder
     {
-        return new UrlBuilder($this->server, $this->secret, $imageUrl, $this->defaultFormat);
+        return new UrlBuilder(
+            $this->server,
+            $this->secret,
+            $imageUrl,
+            $this->defaultFormat,
+            $this->encodeSource,
+            $this->allowUnsafe,
+        );
     }
 
     /**
